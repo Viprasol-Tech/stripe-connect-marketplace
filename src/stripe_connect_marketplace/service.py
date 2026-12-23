@@ -13,6 +13,7 @@ from .models import (
     ChargeStatus,
     OnboardingLink,
     Payout,
+    PayoutStatus,
     WebhookEvent,
 )
 
@@ -85,7 +86,15 @@ class MarketplaceService:
         balance = self.ledger.seller_balance(account_id)
         if amount > balance:
             raise ValueError(f"payout {amount} exceeds seller balance {balance}")
-        return self.gateway.create_payout(account_id=account_id, amount=amount, currency=currency)
+        payout = self.gateway.create_payout(account_id=account_id, amount=amount, currency=currency)
+        if payout.status is not PayoutStatus.FAILED:
+            self.ledger.record_payout(
+                payout_id=payout.id,
+                account_id=payout.account_id,
+                amount=payout.amount,
+                currency=payout.currency,
+            )
+        return payout
 
     def handle_webhook(self, payload: bytes, signature: str) -> WebhookEvent:
         """Verify and process an inbound webhook event.

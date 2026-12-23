@@ -57,6 +57,19 @@ def test_payout_exceeding_balance(service: MarketplaceService, onboarded_account
         service.pay_out(account_id=onboarded_account_id, amount=20_000)
 
 
+def test_payouts_reduce_balance_and_cannot_overdraw(
+    service: MarketplaceService, gateway: FakeStripeConnect, onboarded_account_id: str
+) -> None:
+    service.charge(account_id=onboarded_account_id, amount=10_000)  # seller nets 9_750
+    service.pay_out(account_id=onboarded_account_id, amount=5_000)
+    assert service.ledger.seller_balance(onboarded_account_id) == 4_750
+    assert service.ledger.platform_revenue() == 250
+
+    with pytest.raises(ValueError, match="exceeds seller balance 4750"):
+        service.pay_out(account_id=onboarded_account_id, amount=5_000)
+    assert len(gateway.payouts) == 1
+
+
 def test_webhook_updates_account(service: MarketplaceService, gateway: FakeStripeConnect) -> None:
     account, _ = service.onboard_seller(email="s@example.com")
     payload = json.dumps(

@@ -16,7 +16,10 @@ def _now() -> datetime:
 
 
 class LedgerEntry(BaseModel):
-    """A single posting recording how a charge was split."""
+    """A single posting: a charge split, its refund, or a payout.
+
+    For payouts, ``charge_id`` holds the payout ID and only ``seller_net`` is non-zero.
+    """
 
     charge_id: str
     account_id: str
@@ -31,7 +34,8 @@ class FeeLedger:
     """Append-only in-memory ledger of charge splits.
 
     Tracks the platform's application-fee revenue and each seller's net
-    balance. Refunds post reversing entries so balances stay consistent.
+    balance. Refunds post reversing entries and payouts post debits so
+    balances stay consistent.
     """
 
     def __init__(self) -> None:
@@ -75,6 +79,23 @@ class FeeLedger:
         )
         self._entries.append(reversal)
         return reversal
+
+    def record_payout(
+        self, *, payout_id: str, account_id: str, amount: int, currency: str = "usd"
+    ) -> LedgerEntry:
+        """Debit a payout from the seller's balance."""
+        if amount <= 0:
+            raise ValueError("amount must be positive")
+        entry = LedgerEntry(
+            charge_id=payout_id,
+            account_id=account_id,
+            gross=0,
+            application_fee=0,
+            seller_net=-amount,
+            currency=currency,
+        )
+        self._entries.append(entry)
+        return entry
 
     def _find(self, charge_id: str) -> LedgerEntry | None:
         for entry in self._entries:
